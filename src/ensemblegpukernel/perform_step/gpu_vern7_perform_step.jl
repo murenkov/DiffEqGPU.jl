@@ -17,7 +17,7 @@
     adv_integ = true
     ## Check if tstops are within the range of time-series
     if integ.tstops !== nothing && integ.tstops_idx <= length(integ.tstops) &&
-            (integ.tstops[integ.tstops_idx] - integ.t - integ.dt - 100 * eps(T) < 0)
+            integ.tdir * (integ.tstops[integ.tstops_idx] - integ.t - integ.dt - 100 * eps(T)) < zero(T)
         integ.t = integ.tstops[integ.tstops_idx]
         dt = integ.t - integ.tprev
         integ.tstops_idx += 1
@@ -113,7 +113,7 @@ end
     EEst = convert(T, Inf)
 
     while EEst > convert(T, 1.0)
-        dt < convert(T, 1.0f-14) && error("dt<dtmin")
+        integ.tdir * dt < convert(T, 1.0f-14) && error("dt<dtmin")
 
         k1 = f(uprev, p, t)
         a = dt * a021
@@ -194,7 +194,7 @@ end
                 end
                 dt = integ.t - integ.tprev
                 integ.tstops_idx += 1
-            elseif (tf - t - dt) < convert(T, 1.0f-14)
+            elseif integ.tdir * (tf - t - dt) < convert(T, 1.0f-14)
                 integ.t = tf
             else
                 ##Advance the integrator

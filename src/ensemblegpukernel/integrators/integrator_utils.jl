@@ -115,12 +115,14 @@ end
     return true, dt * fac, max(EEst, qoldinit)
 end
 
-# Whether a pending tstop before `tf` falls inside the step just accepted from `integ.t`.
+# Whether a pending tstop before `tf` in the direction of integration falls inside the
+# step just accepted from `integ.t`.
 @inline function _tstop_in_step(integ, tf, ::Type{T}) where {T}
     tstops = integ.tstops
     (tstops === nothing || integ.tstops_idx > length(tstops)) && return false
     stop = @inbounds tstops[integ.tstops_idx]
-    return stop < tf && stop - integ.t - integ.dt - T(100) * eps(T) < T(0)
+    return integ.tdir * stop < integ.tdir * tf &&
+        integ.tdir * (stop - integ.t - integ.dt - T(100) * eps(T)) < T(0)
 end
 
 # The next time the adaptive integrator has to land on exactly: the next pending
@@ -129,7 +131,7 @@ end
     tstops = integ.tstops
     if tstops !== nothing && integ.tstops_idx <= length(tstops)
         stop = @inbounds tstops[integ.tstops_idx]
-        integ.t < stop < tf && return stop
+        integ.tdir * integ.t < integ.tdir * stop < integ.tdir * tf && return stop
     end
     return tf
 end
@@ -140,10 +142,10 @@ end
     tstops = integ.tstops
     (tstops === nothing || integ.tstops_idx == 1) && return nothing
     stop = @inbounds tstops[integ.tstops_idx - 1]
-    if integ.t < stop
+    if integ.tdir * integ.t < integ.tdir * stop
         integ.tstops_idx -= 1
         if hasfield(typeof(integ), :dtnew)
-            integ.dtnew = min(integ.dtnew, stop - integ.t)
+            integ.dtnew = integ.tdir * min(abs(integ.dtnew), abs(stop - integ.t))
         end
     end
     return nothing
@@ -193,7 +195,8 @@ end
 @inline function _save_saveat_through!(integrator, ts, us, t)
     saveat = integrator.saveat
     dt = _step_dt(integrator)
-    while integrator.cur_t <= length(saveat) && saveat[integrator.cur_t] <= t
+    while integrator.cur_t <= length(saveat) &&
+            integrator.tdir * saveat[integrator.cur_t] <= integrator.tdir * t
         savet = saveat[integrator.cur_t]
         Θ = (savet - integrator.tprev) / dt
         @inbounds us[integrator.cur_t] = _ode_interpolant(
@@ -398,7 +401,11 @@ end
     # discrete callbacks there a second time, so `t` moves on by one floating-point number.
     # The state stays the one before the root: past it, another callback with the same
     # condition would see the sign change again.
-    event_t = max(state_t, nextfloat(integrator.tprev))
+    event_t = if integrator.tdir > zero(T)
+        max(state_t, nextfloat(integrator.tprev))
+    else
+        min(state_t, prevfloat(integrator.tprev))
+    end
     # The Rodas and Hermite interpolants read the end-of-step state from `integrator.u`,
     # which moving to the event overwrites, so `saveat` points are interpolated first.
     integrator.saveat === nothing || _save_saveat_through!(integrator, ts, us, event_t)
@@ -410,10 +417,10 @@ end
     # The new absolute-time callback handling can leave dtnew ≈ 0 when
     # the step controller clamped it at tf before the callback moved t back.
     if hasfield(typeof(integrator), :dtnew) &&
-            integrator.dtnew < convert(T, 1.0e-12)
+            abs(integrator.dtnew) < convert(T, 1.0e-12)
         remaining = abs(integrator.tf - integrator.t)
-        integrator.dtnew = min(
-            callback.dtrelax * integrator.dt,
+        integrator.dtnew = integrator.tdir * min(
+            callback.dtrelax * abs(integrator.dt),
             remaining
         )
     end

@@ -12,7 +12,7 @@
 
     integ.tprev = t
     if integ.tstops !== nothing && integ.tstops_idx <= length(integ.tstops) &&
-            (integ.tstops[integ.tstops_idx] - integ.t - integ.dt - 100 * eps(T) < 0)
+            integ.tdir * (integ.tstops[integ.tstops_idx] - integ.t - integ.dt - 100 * eps(T)) < zero(T)
         integ.t = integ.tstops[integ.tstops_idx]
         dt = integ.t - integ.tprev
         integ.tstops_idx += 1
@@ -101,7 +101,7 @@ end
     qold = integ.qold
 
     while true
-        if dt < dtmin
+        if integ.tdir * dt < dtmin
             integ.retcode = DiffEqBase.ReturnCode.DtLessThanMin
             return false
         end
@@ -225,7 +225,7 @@ end
                 integ.u = integ(integ.t)
             end
             integ.tstops_idx += 1
-        elseif (tf - t - dt) < dtmin
+        elseif integ.tdir * (tf - t - dt) < dtmin
             integ.t = tf
         else
             integ.t += dt
