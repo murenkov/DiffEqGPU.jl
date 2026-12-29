@@ -124,7 +124,8 @@ end
         end
 
         integ.step_idx += 1
-        while integ.t < tspan[2] && integ.retcode == DiffEqBase.ReturnCode.Default
+        while integ.tdir * integ.t < integ.tdir * tspan[2] &&
+                integ.retcode == DiffEqBase.ReturnCode.Default
             saved_in_cb = step!(integ, ts, us)
             !saved_in_cb && savevalues!(integ, ts, us)
         end
@@ -132,7 +133,7 @@ end
             @inbounds us[end] = integ.u
             @inbounds ts[end] = integ.t
         end
-        if integ.t > tspan[2] && saveat === nothing
+        if integ.tdir * integ.t > integ.tdir * tspan[2] && saveat === nothing
             @inbounds us[end] = integ(tspan[2])
             @inbounds ts[end] = tspan[2]
         end
@@ -195,12 +196,14 @@ end
         if alg isa Union{GPUTsit5, GPUTsit5IController}
             # Keep accept and reject in a single loop so LLVM LICM does not hoist
             # stage-1 tableau products and `abs(uprev)` across a nested reject loop.
-            while integ.t < tspan[2] && integ.retcode == DiffEqBase.ReturnCode.Default
+            while integ.tdir * integ.t < integ.tdir * tspan[2] &&
+                    integ.retcode == DiffEqBase.ReturnCode.Default
                 accepted, saved_in_cb = _trial_step!(integ, ts, us)
                 accepted && !saved_in_cb && savevalues!(integ, ts, us)
             end
         else
-            while integ.t < tspan[2] && integ.retcode == DiffEqBase.ReturnCode.Default
+            while integ.tdir * integ.t < integ.tdir * tspan[2] &&
+                    integ.retcode == DiffEqBase.ReturnCode.Default
                 saved_in_cb = step!(integ, ts, us)
                 !saved_in_cb && savevalues!(integ, ts, us)
             end
@@ -212,7 +215,7 @@ end
         if saveat === nothing && !save_everystep
             @inbounds us[end] = integ.u
             @inbounds ts[end] = integ.t
-        elseif integ.t > tspan[2] && saveat === nothing
+        elseif integ.tdir * integ.t > integ.tdir * tspan[2] && saveat === nothing
             @inbounds us[end] = integ(tspan[2])
             @inbounds ts[end] = tspan[2]
         end

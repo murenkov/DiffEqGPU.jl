@@ -16,7 +16,7 @@
     adv_integ = true
     ## Check if tstops are within the range of time-series
     if integ.tstops !== nothing && integ.tstops_idx <= length(integ.tstops) &&
-            (integ.tstops[integ.tstops_idx] - integ.t - integ.dt - T(100) * eps(T) < T(0))
+            integ.tdir * (integ.tstops[integ.tstops_idx] - integ.t - integ.dt - T(100) * eps(T)) < T(0)
         integ.t = integ.tstops[integ.tstops_idx]
         ## Set correct dt
         dt = integ.t - integ.tprev
@@ -96,7 +96,7 @@ end
         @inbounds k1 = integ.k7
     end
 
-    if dt < T(1.0e-14)
+    if integ.tdir * dt < T(1.0e-14)
         integ.retcode = DiffEqBase.ReturnCode.DtLessThanMin
         return false, false
     end
@@ -162,12 +162,12 @@ end
         end
         dt = integ.t - integ.tprev
         integ.tstops_idx += 1
-    elseif (tf - t - dt) < T(1.0e-14)
+    elseif integ.tdir * (tf - t - dt) < T(1.0e-14)
         integ.t = tf
     else
         integ.t += dt
     end
-    integ.dtnew = min(abs(dtnew), abs(_next_stop(integ, tf) - integ.t))
+    integ.dtnew = integ.tdir * min(abs(dtnew), abs(_next_stop(integ, tf) - integ.t))
     _, saved_in_cb = handle_callbacks!(integ, ts, us)
     return true, saved_in_cb
 end
